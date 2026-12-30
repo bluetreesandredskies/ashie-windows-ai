@@ -2,6 +2,9 @@
 
 ## 2.0
 
+### OpenCode
+- "Open OpenCode in <folder> and ask it to <task> using <model>": backup, confirm, run, verify, report.
+
 ### First run
 - A guided Groq key step (ask later or stay offline forever) and a short tutorial.
 - Expressive online voice (Orpheus) when a key is set.

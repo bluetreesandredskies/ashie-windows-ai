@@ -189,6 +189,7 @@ def load_json(p, default):
 import screen
 import voice
 import onboarding
+import opencode
 import store            # reminders / notes / tasks / activity / status shared with the dashboard
 
 
@@ -4038,6 +4039,50 @@ HELP = ("I can open apps and websites, text people on WhatsApp, write documents 
         "windows and settings with your confirmation, and just chat. Start every command with my name.")
 
 
+def skill_opencode(req):
+    exe = opencode.find_exe()
+    if not exe:
+        return speak("OpenCode isn't installed, or isn't on your PATH. Install it with: npm install -g @opencode/cli")
+    if opencode.JOB["busy"]:
+        return speak("I'm already running an OpenCode job. " + opencode.status())
+    place = req["place"] or ask("Which folder should I use?")
+    folders = opencode.find_folders(place or "")
+    if not folders:
+        return speak(f"I couldn't find a folder for {place}.")
+    folder = folders[0]
+    if len(folders) > 1:
+        print("\n".join(f"  {i}. {p}" for i, p in enumerate(folders, 1)))
+        pick = num(ask(f"I found {len(folders)} folders, listed on screen. Which number?"), 0)
+        if not 1 <= pick <= len(folders):
+            return speak("Okay, I won't guess.")
+        folder = folders[pick - 1]
+    if not req["task"]:
+        subprocess.Popen([exe], cwd=folder, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+        return speak(f"Opening OpenCode in {folder.name}.")
+    if opencode.too_broad(folder):
+        return speak("That folder is too broad to let an agent edit. Pick a project folder inside it.")
+    model = None
+    if req["model"]:
+        model = opencode.match_model(req["model"], opencode.models(exe))
+        if not model:
+            return speak(f"OpenCode doesn't list a model matching {req['model']}.")
+    print(f"\n  Folder: {folder}\n  Task:   {req['task']}\n  Model:  {model or 'OpenCode default'}")
+    if not confirm(f"OpenCode will edit {folder.name} and run commands without asking, and I'll run its tests. Start?"):
+        return
+    home = DATA / "opencode"
+    try:
+        saved = opencode.backup(folder, home / "backups" / f"{folder.name}-{int(time.time())}")
+    except OSError as e:
+        print("(backup failed)", e)
+        saved = None
+    if not saved and not confirm("I couldn't back this folder up, so I can't undo changes. Continue anyway?"):
+        return
+    if saved:
+        print(f"  Backup: {saved}")
+    opencode.start(exe, str(folder), req["task"], model, home, speak)
+    speak("Started. It can take a while. Ask me for the OpenCode status any time.")
+
+
 def rules(raw, t):
     """Returns None if not handled, 'ok' if handled, 'exit' to quit, 'sleep' to end the active-listening window early."""
     if t in EXIT_WORDS:
@@ -4047,6 +4092,12 @@ def rules(raw, t):
                                        r"i'?m done(?: for now)?|you can stop listening)", t):
         speak("Okay, say my name whenever you need me.")
         return "sleep"
+    if re.fullmatch(r"(?:what(?:'s| is) (?:the )?)?open ?code (?:status|progress)(?: now)?", t):
+        speak(opencode.status()); return "ok"
+    if re.fullmatch(r"(?:stop|cancel|kill) (?:the )?open ?code(?: job)?", t):
+        opencode.stop(); speak("Stopping OpenCode."); return "ok"
+    if req := opencode.command(raw.strip()):
+        skill_opencode(req); return "ok"
     if m := re.fullmatch(r"(?:point (?:to|at)|show me where) (?:the )?(.+?)(?: is)?", t):
         point_at(m[1]); return "ok"
     if vision_on():

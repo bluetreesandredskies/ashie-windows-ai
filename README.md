@@ -395,3 +395,13 @@ Kokoro's model is Apache 2.0 licensed. Its Python package pulls in `espeak-ng`, 
 On first start she walks you through the optional Groq key and a short tour. `python ashie.py --setup` asks again.
 
 With a key, she speaks with Groq's Orpheus voice (`"orpheus_voice"`: `hannah`, `diana` or `autumn`), which takes emotion cues. Accept the model's terms once in the Groq console. Her spoken replies are sent to Groq, and Groq's rate limits and pricing apply.
+
+## OpenCode
+
+Install [OpenCode](https://opencode.ai) and sign in to a model provider first. Then:
+
+- "Open opencode in gta vi folder"
+- "Ask opencode in the music folder on desktop to add shuffle using claude sonnet"
+- "OpenCode status" / "Stop opencode"
+
+For a task she confirms the folder, backs it up to `~/Ashie/opencode/backups` (dependencies excluded), and runs OpenCode with `--auto`, so it edits and runs commands without asking. Afterwards she runs a Python syntax check, pytest, and npm build/test where they exist, and sends new failures back to OpenCode up to twice. **Passing checks don't prove the feature works.** Try it yourself. Type long instructions into the dashboard, because speech is cut off after about 14 seconds. Closing Ashie stops the job.
