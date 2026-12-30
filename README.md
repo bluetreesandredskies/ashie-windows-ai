@@ -405,3 +405,7 @@ Install [OpenCode](https://opencode.ai) and sign in to a model provider first. T
 - "OpenCode status" / "Stop opencode"
 
 For a task she confirms the folder, backs it up to `~/Ashie/opencode/backups` (dependencies excluded), and runs OpenCode with `--auto`, so it edits and runs commands without asking. Afterwards she runs a Python syntax check, pytest, and npm build/test where they exist, and sends new failures back to OpenCode up to twice. **Passing checks don't prove the feature works.** Try it yourself. Type long instructions into the dashboard, because speech is cut off after about 14 seconds. Closing Ashie stops the job.
+
+## Troubleshooting and git
+
+"My python code is not running", "git status in gta vi folder", "in folder X in D drive, git pull". She proposes one command at a time, searches the web if she needs to, and runs a command only after you say yes. Some destructive commands are refused, but the list can't catch everything, so **read each command before agreeing**. Command output is sent to the AI model (Groq, if you use a key).

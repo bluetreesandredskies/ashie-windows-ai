@@ -2,6 +2,9 @@
 
 ## 2.0
 
+### Terminal and git
+- Troubleshooting and git in any folder, one command at a time, each only after your yes.
+
 ### OpenCode
 - "Open OpenCode in <folder> and ask it to <task> using <model>": backup, confirm, run, verify, report.
 

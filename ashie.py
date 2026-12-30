@@ -190,6 +190,7 @@ import screen
 import voice
 import onboarding
 import opencode
+import terminal
 import store            # reminders / notes / tasks / activity / status shared with the dashboard
 
 
@@ -3910,6 +3911,7 @@ Skills:
 - write_doc: write a letter/essay/report in Word. args: instructions
 - attach: attach a file to the email that is already open on screen. args: file_hint ("" = the document made earlier)
 - find_file: find/open/read a file or folder on this PC. args: hint (words about its name or content), location (folder/drive words like downloads, desktop, d drive, college folder; "" if none), type (word, pdf, excel, ppt, image, video, audio, text, code, folder or ""), action ("open", "folder" to show where it is, or "read" to summarise it), recent (true if they say latest/recent/newest)
+- terminal: diagnose or fix a programming/tool problem, or do a git/pip/npm job with commands. args: task, place (folder words, "" if none)
 - ask_ai: use a chatbot website (Claude, ChatGPT, DeepSeek, Gemini, Perplexity, Copilot, Grok...) in Chrome. args: site ("" if not named), question (what to ask; "" if the question is on the screen/clipboard), mode ("answer", "explain" for maths/academic problems they want explained, or "follow" to carry out the steps it gives), notes (true if they want notes made too), use_screen (true if the question is on the screen or clipboard), followup (true to continue in the chat already open)
 - make_notes: make study notes on a topic, on the previous answer/explanation, or on the screen. args: topic ("" = previous answer), source ("last", "screen" or "topic"), in_word (true if they want them in Word)
 - code: write a program or script file. args: instructions
@@ -3990,6 +3992,7 @@ SKILLS = {
     "write_doc": lambda a, raw: skill_write_doc(a.get("instructions") or raw),
     "code": lambda a, raw: skill_code(a.get("instructions") or raw),
     "web": lambda a, raw: skill_web(a.get("query") or raw),
+    "terminal": lambda a, raw: skill_terminal(a.get("task") or raw, a.get("place") or None),
     "weather": lambda a, raw: skill_weather(a.get("city")),
     "news": lambda a, raw: skill_news(a.get("topic")),
     "youtube": lambda a, raw: skill_youtube(a.get("query") or raw),
@@ -4083,6 +4086,25 @@ def skill_opencode(req):
     speak("Started. It can take a while. Ask me for the OpenCode status any time.")
 
 
+def skill_terminal(task, place=None):
+    cwd = Path.home()
+    if place:
+        folders = opencode.find_folders(place)
+        if not folders:
+            return speak(f"I couldn't find a folder for {place}.")
+        if len(folders) > 1:
+            print("\n".join(f"  {i}. {p}" for i, p in enumerate(folders, 1)))
+            pick = num(ask(f"I found {len(folders)} folders. Which number?"), 0)
+            if not 1 <= pick <= len(folders):
+                return speak("Okay, I won't guess.")
+            folders = [folders[pick - 1]]
+        cwd = folders[0]
+    terminal.solve(task, str(cwd), confirm=confirm, ask=ask, say=speak,
+                   model=lambda p: llm_json([{"role": "system", "content": terminal.SYSTEM},
+                                             {"role": "user", "content": p}], task="chat", max_tokens=300, temp=0.2),
+                   search=lambda q: "\n".join(f"{r.get('title', '')}: {r.get('body', '')}" for r in web_search(q) or []))
+
+
 def rules(raw, t):
     """Returns None if not handled, 'ok' if handled, 'exit' to quit, 'sleep' to end the active-listening window early."""
     if t in EXIT_WORDS:
@@ -4098,6 +4120,8 @@ def rules(raw, t):
         opencode.stop(); speak("Stopping OpenCode."); return "ok"
     if req := opencode.command(raw.strip()):
         skill_opencode(req); return "ok"
+    if job := terminal.command(raw):
+        skill_terminal(*job); return "ok"
     if m := re.fullmatch(r"(?:point (?:to|at)|show me where) (?:the )?(.+?)(?: is)?", t):
         point_at(m[1]); return "ok"
     if vision_on():
