@@ -225,21 +225,52 @@ def delete_task(tid):
 
 
 # ------------------------------------------------------------------ natural-language time
-_NUMW = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
-         "nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty five": 45}
+_ONES = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
+_TEENS = {"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+          "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+         "seventy": 70, "eighty": 80, "ninety": 90}
+_NUMW = {"a": 1, "an": 1, **_ONES, **_TEENS, **_TENS}
+def _alt(words):
+    return "|".join(sorted(words, key=len, reverse=True))
+
+
+# a single number word, or a tens+ones pair ("forty five" / "forty-five"; "a five" is NOT a pair)
+_NUMWORD = (r"(?:(?:" + _alt(_TENS) + r")(?:[\s-](?:" + _alt(_ONES) + r"))?|(?:"
+            + _alt(list(_TEENS) + list(_ONES) + ["an", "a"]) + r"))")
 _UNIT = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 
 
+def spoken_number(s):
+    """The value if the WHOLE string is a number ('40', 'forty five', 'a hundred'), else None."""
+    s = (s or "").strip().lower()
+    if s.isdigit():
+        return int(s)
+    p = re.split(r"[\s-]+", s)
+    if p in (["hundred"], ["a", "hundred"], ["one", "hundred"]):
+        return 100
+    if p == ["zero"]:
+        return 0
+    if len(p) == 1:
+        return _NUMW.get(p[0])
+    if len(p) == 2 and p[0] in _TENS and p[1] in _ONES:
+        return _TENS[p[0]] + _ONES[p[1]]
+    return None
+
+
 def parse_duration_s(t):
-    """'in 2 hours 30 minutes', 'half an hour', 'an hour' -> seconds (0 if none)."""
+    """'in 2 hours 30 minutes', 'half an hour', 'forty five minutes', 'an hour and a half' -> seconds (0 if none)."""
     t = t.lower()
     total = 0
-    if re.search(r"half an? hour", t):
+    if re.search(r"\bhalf an? hour", t):
         total += 1800
-        t = re.sub(r"half an? hour", " ", t)
-    for n, unit in re.findall(r"(\d+(?:\.\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*"
+        t = re.sub(r"\bhalf an? hour", " ", t)
+    if re.search(r"\bhour and a half\b", t):
+        total += 1800
+    t = re.sub(r"\ba second (?=timer|reminder|alarm)", " ", t)      # "a second timer" is not one second
+    for n, unit in re.findall(r"\b(\d+(?:\.\d+)?|" + _NUMWORD + r")\s*"
                               r"(day|hour|hr|minute|min|second|sec)s?\b", t):
-        v = float(n) if n[0].isdigit() else _NUMW.get(n, 1)
+        v = float(n) if n[0].isdigit() else spoken_number(n)
         total += v * _UNIT["h" if unit in ("hour", "hr") else unit[0]]
     return int(total)
 
@@ -279,43 +310,70 @@ def parse_when(text, now=None):
                 day, explicit = day + datetime.timedelta(days=ahead), True
                 break
     hour = minute = None
-    m = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b", t) or re.search(r"\b(?:at\s+)?(\d{1,2}):(\d{2})\b()", t) \
-        or re.search(r"\bat\s+(\d{1,2})()()", t)
-    if m:
-        hour, minute = int(m.group(1)), int(m.group(2) or 0)
-        ap = m.group(3)
+    ambiguous = False                              # a clock number given without am/pm
+    _hourword = r"(?:\d{1,2}(?!\d)|(?:" + _alt(list(_TEENS) + list(_ONES)) + r")\b)"
+    hq = re.search(r"\b(?:at\s+)?(half|quarter)\s+(past|to)\s+(" + _hourword + r")(?:\s*([ap])\.?m\b)?", t)
+    if hq:
+        word, rel, hh, ap = hq.groups()
+        hh = (int(hh) if hh.isdigit() else _NUMW.get(hh, 0)) % 12
+        if word == "half":
+            hour, minute = hh, 30
+        elif rel == "past":
+            hour, minute = hh, 15
+        else:                                      # "quarter to <hour>"
+            hour, minute = (hh - 1) % 12, 45
+        ambiguous = not ap
         if ap:
             hour = hour % 12 + (12 if ap == "p" else 0)
-        if hour > 23 or minute > 59:
-            return None
-    elif "noon" in t:
-        hour, minute = 12, 0
-    elif "midnight" in t:
-        hour, minute = 0, 0
-    elif "tonight" in t:
-        hour, minute = 20, 0
-    elif "evening" in t:
-        hour, minute = 18, 0
-    elif "afternoon" in t:
-        hour, minute = 15, 0
-    elif "morning" in t:
-        hour, minute = 9, 0
+    else:
+        m = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b", t) or re.search(r"\b(?:at\s+)?(\d{1,2}):(\d{2})\b()", t) \
+            or re.search(r"\bat\s+(\d{1,2})()()", t)
+        if m:
+            hour, minute = int(m.group(1)), int(m.group(2) or 0)
+            ap = m.group(3)
+            ambiguous = not ap
+            if ap:
+                hour = hour % 12 + (12 if ap == "p" else 0)
+            if hour > 23 or minute > 59:
+                return None
+        elif "noon" in t:
+            hour, minute = 12, 0
+        elif "midnight" in t:
+            hour, minute = 0, 0
+        elif "tonight" in t:
+            hour, minute = 20, 0
+        elif "evening" in t:
+            hour, minute = 18, 0
+        elif "afternoon" in t:
+            hour, minute = 15, 0
+        elif "morning" in t:
+            hour, minute = 9, 0
     if hour is None:
         if not explicit:
             return None
         hour, minute = 9, 0
+    if ambiguous and hour < 12 and (re.search(r"\b(evening|afternoon)\b", t)
+                                    or (hour >= 4 and re.search(r"\b(tonight|night)\b", t))):
+        hour, ambiguous = hour + 12, False       # "tonight at 8" means 8pm
     due = datetime.datetime.combine(day, datetime.time(hour, minute))
-    if m and not m.group(3) and hour < 12 and not explicit and due <= now and hour + 12 < 24:
-        due = due.replace(hour=hour + 12)        # "at 6" when it's already 9am -> 6pm
+    if ambiguous and hour < 12 and day == now.date() and due <= now and "morning" not in t:
+        due = due.replace(hour=hour + 12)        # "at 6" / "today at 6" when it's already 9am -> 6pm
     if due <= now and not explicit:
         due += datetime.timedelta(days=1)
     return due
 
 
-_TIME_CLAUSE = (r"(?:in\s+(?:\d+(?:\.\d+)?|an?|half an?)\s*\w*\s*(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|days?)(?:\s+and\s+\d+\s*\w+)?"
-                r"|at\s+\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?|tomorrow(?:\s+(?:morning|evening|afternoon|night|at\s+\S+(?:\s*[ap]m)?))?"
-                r"|tonight|today(?:\s+at\s+\S+(?:\s*[ap]m)?)?|on\s+(?:" + "|".join(WEEKDAYS) + r")(?:\s+at\s+\S+(?:\s*[ap]m)?)?"
-                r"|every\s+\w+(?:\s+at\s+\S+(?:\s*[ap]m)?)?)")
+_AMPM = r"(?:\s*[ap]\.?m\b\.?)?"
+_PART = r"(?:half|quarter)\s+(?:past|to)\s+(?:\d{1,2}|(?:" + _alt(list(_TEENS) + list(_ONES)) + r")\b)"
+_CLOCK = r"(?:" + _PART + r"|\d{1,2}(?::\d{2})?)" + _AMPM
+_TIME_CLAUSE = (r"(?:in\s+(?:\d+(?:\.\d+)?|half an?|" + _NUMWORD + r")\s*\w*\s*(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|days?)"
+                r"(?:\s+and\s+(?:a half|\d+\s*\w+))?"
+                r"|(?:at\s+)?" + _PART + _AMPM +
+                r"|at\s+" + _CLOCK +
+                r"|(?:the\s+)?day after tomorrow|tomorrow(?:\s+(?:morning|evening|afternoon|night))?|tonight|today"
+                r"|(?:(?:on|next)\s+)?(?:" + "|".join(WEEKDAYS) + r")"
+                r"|every\s+\w+)")
+_TIME_CLAUSES = _TIME_CLAUSE + r"(?:\s+" + _TIME_CLAUSE + r")*"        # "tomorrow at 6", "at 6 tomorrow"
 
 
 def split_reminder(raw):
@@ -324,11 +382,11 @@ def split_reminder(raw):
     if not m:
         return None
     rest = m.group(1).strip(" .")
-    lead = re.match(r"(" + _TIME_CLAUSE + r")\s*(?:to\s+|that\s+|about\s+)?(.+)", rest, re.I)
+    lead = re.match(r"(" + _TIME_CLAUSES + r")\s*(?:to\s+|that\s+|about\s+)?(.+)", rest, re.I)
     if lead:
         when, text = lead.group(1), lead.group(2)
     else:
-        found = list(re.finditer(r"\s(" + _TIME_CLAUSE + r")\s*$", rest, re.I))
+        found = list(re.finditer(r"\s(" + _TIME_CLAUSES + r")\s*$", rest, re.I))
         if not found:
             return None
         when, text = found[0].group(1), rest[:found[0].start()]

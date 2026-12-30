@@ -152,12 +152,13 @@ Run only the dashboard (to edit reminders and notes while Ashie is off) with `py
 
 ## 🗣️ Voice commands
 
-Say her name first (**"Ashie, …"**), or press **F8**. After she hears you she stays attentive for 45 seconds, so follow-ups don't need her name.
+Say her name first (**"Ashie, …"**), or press **F8**. By default every spoken command needs her name. If you want follow-ups without it, set `"active_seconds": 45` in your config; she then keeps listening for that long after each command (say "stop listening" to end it early). While that window is open she acts on whatever she hears, so leave it off in a noisy room.
 
 <details>
 <summary><b>⏰ Reminders, timers, notes and tasks</b></summary>
 
 - "Remind me to drink water in 20 minutes"
+- "Remind me to stretch in forty five minutes" / "Remind me to call mom at half past six"
 - "Remind me at 6 pm to call mom"
 - "Remind me tomorrow at 9 to send the report"
 - "Remind me to stretch every day at 8 am" (also *every weekday*, *every week*)
@@ -265,6 +266,7 @@ Run `python ashie.py --setup`, or copy [`config.example.json`](config.example.js
 | `user_profile` | `""` | One line about you, to personalise chat |
 | `assistant_name` | `"Ashie"` | Her name |
 | `wake_variants` | ashie, ashi, ... | Spellings Whisper might produce for her name. Add your own |
+| `active_seconds` | `0` | Follow-up window without the wake word (0 = off) |
 | `hotkey` | `"f8"` | Push-to-talk key |
 | `voice` | `"en-IN-NeerjaNeural"` | Any [edge-tts voice](https://learn.microsoft.com/azure/ai-services/speech-service/language-support?tabs=tts). Try `en-US-AvaNeural` or `en-GB-SoniaNeural` |
 | `voice_rate`, `voice_pitch` | `"+8%"`, `"+6Hz"` | Speaking speed and pitch |
@@ -375,3 +377,21 @@ Have an idea? [Open an issue](../../issues) or read [CONTRIBUTING.md](CONTRIBUTI
 ## 📄 License
 
 [MIT](LICENSE). Built with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Resemblyzer](https://github.com/resemble-ai/Resemblyzer), [edge-tts](https://github.com/rany2/edge-tts), [RapidOCR](https://github.com/RapidAI/RapidOCR), [Ollama](https://ollama.com), [Groq](https://groq.com) and [fastembed](https://github.com/qdrant/fastembed).
+
+## Screen mode
+
+Set `"screen_vision": true` in your config (needs a Groq key). Then try "point to the export button", "what should I do next", or "on screen, open the settings and turn on dark mode". She asks before actions she recognises as risky, and moving the mouse stops her.
+
+**Privacy:** in this mode, screenshots of your whole primary screen are sent to Groq. Close anything sensitive first. The risk checks are not foolproof, so watch her while she works.
+
+## Natural offline voice
+
+Run `python ashie.py --setup-voice` once (about 340 MB). Pick a voice with `"kokoro_voice"`: `af_heart` or `af_bella`. Set `"tts_engine": "offline"` to use it all the time. Without the download she falls back to Piper or the built-in Windows voice.
+
+Kokoro's model is Apache 2.0 licensed. Its Python package pulls in `espeak-ng`, which is GPL.
+
+## First run and expressive voice
+
+On first start she walks you through the optional Groq key and a short tour. `python ashie.py --setup` asks again.
+
+With a key, she speaks with Groq's Orpheus voice (`"orpheus_voice"`: `hannah`, `diana` or `autumn`), which takes emotion cues. Accept the model's terms once in the Groq console. Her spoken replies are sent to Groq, and Groq's rate limits and pricing apply.
